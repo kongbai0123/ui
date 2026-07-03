@@ -1,0 +1,891 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #f6f5f2; }
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #d5d2ca; border-radius: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    @keyframes breathe { 0%, 100% { transform: scale(1); opacity: 0.55; } 50% { transform: scale(1.35); opacity: 1; } }
+    @keyframes breatheRing { 0%, 100% { transform: scale(1); opacity: 0.18; } 50% { transform: scale(1.7); opacity: 0.05; } }
+    @keyframes stepFade { 0% { opacity: 0; transform: translateY(4px); } 100% { opacity: 1; transform: translateY(0); } }
+    @keyframes petBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-5px); } }
+    @keyframes petBlink { 0%, 92%, 100% { transform: scaleY(1); } 95% { transform: scaleY(0.1); } }
+    textarea:focus, input:focus, select:focus { outline: none; }
+  </style>
+</helmet>
+
+<div style="display: flex; height: 100vh; width: 100%; font-family: 'IBM Plex Sans', 'Noto Sans TC', sans-serif; color: #201f1c; background: #f6f5f2; overflow: hidden;">
+
+  <!-- ============ Sidebar ============ -->
+  <div style="width: 264px; flex-shrink: 0; display: flex; flex-direction: column; background: #ecebe6; border-right: 1px solid #ddd9d0;">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px;">
+      <div style="width: 26px; height: 26px; border-radius: 7px; background: oklch(0.52 0.13 262); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600;">W</div>
+      <div style="font-size: 15px; font-weight: 600; letter-spacing: 0.2px;">LLM Workbench</div>
+    </div>
+
+    <div style="padding: 0 12px 8px; display: flex; flex-direction: column; gap: 2px;">
+      <sc-for list="{{ navItems }}" as="nv" hint-placeholder-count="3">
+        <div onClick="{{ nv.go }}" style="{{ nv.style }}" style-hover="background: #e2e0d9;">
+          <span style="width: 18px; text-align: center; font-weight: 600;">{{ nv.icon }}</span>
+          <span>{{ nv.label }}</span>
+        </div>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{ isChat }}" hint-placeholder-val="{{ true }}">
+      <div style="padding: 6px 12px 10px; border-top: 1px solid #ddd9d0; margin-top: 4px;">
+        <button onClick="{{ newConvo }}" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 12px; border: 1px solid #cfccc2; border-radius: 8px; background: #ffffff; color: #201f1c; font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer; margin-top: 8px;" style-hover="background: #fafaf7; border-color: #b9b5a9;">
+          <span style="font-size: 16px; line-height: 1; color: oklch(0.52 0.13 262);">+</span>
+          <span>新對話 New chat</span>
+        </button>
+      </div>
+      <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #8b877c; padding: 2px 18px 6px; text-transform: uppercase;">History 歷史紀錄</div>
+      <div style="flex: 1; overflow-y: auto; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px;">
+        <sc-for list="{{ convoList }}" as="c" hint-placeholder-count="3">
+          <div onClick="{{ c.select }}" style="{{ c.style }}" style-hover="background: #e2e0d9;">
+            <div style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px;">{{ c.title }}</div>
+            <button onClick="{{ c.remove }}" title="刪除" style="border: none; background: transparent; color: #a29d90; font-size: 14px; cursor: pointer; padding: 2px 4px; border-radius: 4px; flex-shrink: 0;" style-hover="color: #c0392b; background: #d8d5cc;">×</button>
+          </div>
+        </sc-for>
+      </div>
+    </sc-if>
+    <sc-if value="{{ notChat }}" hint-placeholder-val="{{ false }}">
+      <div style="flex: 1;"></div>
+    </sc-if>
+
+    <div style="padding: 12px 16px; border-top: 1px solid #ddd9d0; font-size: 11.5px; color: #8b877c; line-height: 1.5;">
+      本機儲存 · Local prototype<br>對話與模型狀態保存在此瀏覽器
+    </div>
+  </div>
+
+  <!-- ============ Chat page ============ -->
+  <sc-if value="{{ isChat }}" hint-placeholder-val="{{ true }}">
+  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative;">
+
+    <div style="display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #e3e0d8; background: #fbfaf8;">
+      <div style="flex: 1; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ currentTitle }}</div>
+      <select value="{{ currentModel }}" onChange="{{ onModelChange }}" style="padding: 7px 10px; border: 1px solid #d5d2ca; border-radius: 8px; background: #ffffff; font-family: inherit; font-size: 13px; color: #201f1c; cursor: pointer; max-width: 230px;">
+        <sc-for list="{{ modelOptions }}" as="o" hint-placeholder-count="2">
+          <option value="{{ o.value }}">{{ o.label }}</option>
+        </sc-for>
+      </select>
+      <button onClick="{{ toggleSystem }}" style="{{ systemBtnStyle }}" style-hover="border-color: #b9b5a9;">系統提示 System</button>
+      <button onClick="{{ exportConvo }}" style="padding: 7px 12px; border: 1px solid #d5d2ca; border-radius: 8px; background: #ffffff; font-family: inherit; font-size: 13px; color: #201f1c; cursor: pointer;" style-hover="border-color: #b9b5a9; background: #fafaf7;">匯出 Export</button>
+    </div>
+
+    <sc-if value="{{ showSystem }}" hint-placeholder-val="{{ false }}">
+      <div style="padding: 12px 20px; background: #f1efe9; border-bottom: 1px solid #e3e0d8;">
+        <div style="font-size: 12px; font-weight: 600; color: #6d685c; margin-bottom: 6px;">系統提示 / 角色設定(套用於此對話)</div>
+        <textarea value="{{ systemPrompt }}" onChange="{{ onSystemChange }}" placeholder="例如:你是一位資深後端工程師,回答時以繁體中文為主,程式碼註解用英文。" style="width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; border: 1px solid #d5d2ca; border-radius: 8px; background: #ffffff; font-family: inherit; font-size: 13.5px; line-height: 1.6; color: #201f1c;"></textarea>
+      </div>
+    </sc-if>
+
+    <div ref="{{ scrollRef }}" style="flex: 1; overflow-y: auto; padding: 24px 0;">
+      <div style="max-width: 780px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; gap: 24px;">
+
+        <sc-if value="{{ noMessages }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 80px 20px 40px; text-align: center;">
+            <div style="width: 52px; height: 52px; border-radius: 14px; background: oklch(0.52 0.13 262); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600;">W</div>
+            <div style="font-size: 22px; font-weight: 600;">開始新的對話</div>
+            <div style="font-size: 14px; color: #8b877c; max-width: 400px; line-height: 1.6;">AI 回覆前會先展示思考步驟。到「模型庫」安裝本機模型,或直接輸入問題。</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px;">
+              <sc-for list="{{ suggestions }}" as="s" hint-placeholder-count="3">
+                <button onClick="{{ s.use }}" style="padding: 8px 14px; border: 1px solid #d5d2ca; border-radius: 999px; background: #ffffff; font-family: inherit; font-size: 13px; color: #4a463d; cursor: pointer;" style-hover="border-color: oklch(0.52 0.13 262); color: oklch(0.45 0.13 262);">{{ s.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-for list="{{ messagesView }}" as="m" hint-placeholder-count="2">
+          <div style="display: flex; gap: 12px;">
+            <div style="{{ m.avatarStyle }}">{{ m.avatarText }}</div>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; align-items: baseline; gap: 8px;">
+                <div style="font-size: 13px; font-weight: 600;">{{ m.name }}</div>
+                <sc-if value="{{ m.showTime }}" hint-placeholder-val="{{ false }}">
+                  <div style="font-size: 11.5px; color: #a29d90;">{{ m.time }}</div>
+                </sc-if>
+              </div>
+
+              <sc-if value="{{ m.hasSteps }}" hint-placeholder-val="{{ false }}">
+                <div style="border: 1px solid #e3e0d8; border-radius: 10px; background: #f5f3ee; overflow: hidden;">
+                  <button onClick="{{ m.toggleSteps }}" style="width: 100%; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: none; background: transparent; font-family: inherit; font-size: 12.5px; color: #6d685c; cursor: pointer; text-align: left;" style-hover="background: #eeece5;">
+                    <span style="color: oklch(0.52 0.13 262); font-size: 11px;">{{ m.stepsArrow }}</span>
+                    <span style="font-weight: 500;">{{ m.stepsLabel }}</span>
+                  </button>
+                  <sc-if value="{{ m.stepsOpen }}" hint-placeholder-val="{{ false }}">
+                    <div style="padding: 4px 14px 12px; display: flex; flex-direction: column; gap: 6px;">
+                      <sc-for list="{{ m.steps }}" as="st" hint-placeholder-count="0">
+                        <div style="display: flex; gap: 8px; font-size: 13px; color: #57534a; line-height: 1.5;">
+                          <span style="color: oklch(0.55 0.12 150); flex-shrink: 0;">✓</span>
+                          <span>{{ st.text }}</span>
+                        </div>
+                      </sc-for>
+                    </div>
+                  </sc-if>
+                </div>
+              </sc-if>
+
+              <sc-if value="{{ m.hasImages }}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                  <sc-for list="{{ m.images }}" as="im" hint-placeholder-count="0">
+                    <div style="{{ im.style }}"></div>
+                  </sc-for>
+                </div>
+              </sc-if>
+
+              <sc-for list="{{ m.segments }}" as="seg" hint-placeholder-count="1">
+                <sc-if value="{{ seg.isText }}" hint-placeholder-val="{{ true }}">
+                  <div style="font-size: 14.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word;">{{ seg.content }}</div>
+                </sc-if>
+                <sc-if value="{{ seg.isCode }}" hint-placeholder-val="{{ false }}">
+                  <div style="border-radius: 10px; overflow: hidden; border: 1px solid #34332f;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #2b2a27; color: #b5b1a4;">
+                      <div style="font-family: 'IBM Plex Mono', monospace; font-size: 11.5px;">{{ seg.lang }}</div>
+                      <button onClick="{{ seg.copy }}" style="border: none; background: transparent; color: #b5b1a4; font-family: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 4px;" style-hover="color: #ffffff; background: #3d3c38;">{{ seg.copyLabel }}</button>
+                    </div>
+                    <pre style="margin: 0; padding: 14px 16px; background: #1f1e1b; color: #d6d3c8; font-family: 'IBM Plex Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto;">{{ seg.highlighted }}</pre>
+                  </div>
+                </sc-if>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+
+        <!-- Thinking / breathing indicator -->
+        <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 16px; align-items: flex-start;">
+            <div style="width: 30px; height: 30px; flex-shrink: 0; position: relative; display: flex; align-items: center; justify-content: center;">
+              <div style="position: absolute; width: 30px; height: 30px; border-radius: 50%; background: oklch(0.52 0.13 262); animation: breatheRing 4s ease-in-out infinite;"></div>
+              <div style="width: 16px; height: 16px; border-radius: 50%; background: oklch(0.52 0.13 262); animation: breathe 4s ease-in-out infinite;"></div>
+            </div>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding-top: 4px;">
+              <div key="{{ currentStep }}" style="font-size: 13.5px; color: #6d685c; animation: stepFade 0.5s ease;">{{ currentStep }}</div>
+              <sc-if value="{{ hasDoneSteps }}" hint-placeholder-val="{{ false }}">
+                <button onClick="{{ toggleLiveLog }}" style="align-self: flex-start; border: none; background: transparent; padding: 0; font-family: inherit; font-size: 12px; color: #a29d90; cursor: pointer; text-decoration: underline;">{{ liveLogLabel }}</button>
+              </sc-if>
+              <sc-if value="{{ liveLogOpen }}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-direction: column; gap: 5px; border-left: 2px solid #e3e0d8; padding-left: 12px;">
+                  <sc-for list="{{ doneSteps }}" as="d" hint-placeholder-count="0">
+                    <div style="display: flex; gap: 8px; font-size: 12.5px; color: #8b877c;">
+                      <span style="color: oklch(0.55 0.12 150);">✓</span>
+                      <span>{{ d.text }}</span>
+                    </div>
+                  </sc-for>
+                </div>
+              </sc-if>
+            </div>
+          </div>
+        </sc-if>
+
+      </div>
+    </div>
+
+    <!-- Desktop pet -->
+    <sc-if value="{{ showPet }}" hint-placeholder-val="{{ false }}">
+      <div style="position: absolute; right: 26px; bottom: 118px; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px;">
+        <sc-if value="{{ petSpeaking }}" hint-placeholder-val="{{ false }}">
+          <div style="background: #ffffff; border: 1px solid #ddd9d0; border-radius: 12px 12px 12px 3px; padding: 8px 12px; font-size: 12.5px; color: #4a463d; box-shadow: 0 4px 12px rgba(60,55,40,0.1); max-width: 180px; animation: stepFade 0.3s ease;">{{ petMessage }}</div>
+        </sc-if>
+        <div onClick="{{ petClick }}" title="點我一下" style="width: 54px; height: 46px; background: oklch(0.85 0.07 75); border-radius: 48% 52% 55% 45%; cursor: pointer; position: relative; animation: petBob 3.2s ease-in-out infinite; box-shadow: 0 3px 8px rgba(60,55,40,0.15);">
+          <div style="position: absolute; left: 13px; top: 17px; width: 6px; height: 8px; border-radius: 50%; background: #3d3a33; animation: petBlink 4.5s infinite;"></div>
+          <div style="position: absolute; right: 13px; top: 17px; width: 6px; height: 8px; border-radius: 50%; background: #3d3a33; animation: petBlink 4.5s infinite;"></div>
+          <div style="position: absolute; left: 50%; top: 28px; width: 8px; height: 4px; margin-left: -4px; border-radius: 0 0 8px 8px; background: #3d3a33; opacity: 0.6;"></div>
+        </div>
+      </div>
+    </sc-if>
+
+    <!-- Composer -->
+    <div style="border-top: 1px solid #e3e0d8; background: #fbfaf8; padding: 12px 20px 16px;">
+      <div style="max-width: 780px; margin: 0 auto;">
+        <sc-if value="{{ hasAttachments }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+            <sc-for list="{{ attachmentChips }}" as="a" hint-placeholder-count="1">
+              <div style="display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: #eceae3; border: 1px solid #d5d2ca; border-radius: 999px; font-size: 12px; color: #4a463d;">
+                <span>{{ a.name }}</span>
+                <button onClick="{{ a.remove }}" style="border: none; background: transparent; color: #a29d90; cursor: pointer; font-size: 13px; padding: 0;" style-hover="color: #c0392b;">×</button>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+        <div style="display: flex; align-items: flex-end; gap: 8px; border: 1px solid #d5d2ca; border-radius: 14px; background: #ffffff; padding: 8px;">
+          <input type="file" ref="{{ fileRef }}" onChange="{{ onFilePicked }}" accept="image/*,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple="{{ true }}" style="display: none;">
+          <button onClick="{{ pickFile }}" title="附加檔案或圖片" style="width: 36px; height: 36px; flex-shrink: 0; border: none; border-radius: 9px; background: #f1efe9; color: #6d685c; font-size: 18px; cursor: pointer; line-height: 1;" style-hover="background: #e5e2d9;">+</button>
+          <textarea value="{{ draft }}" onChange="{{ onDraftChange }}" onKeyDown="{{ onKeyDown }}" placeholder="輸入訊息… (Enter 送出,Shift+Enter 換行)" rows="{{ 1 }}" style="flex: 1; border: none; resize: none; background: transparent; font-family: inherit; font-size: 14.5px; line-height: 1.6; color: #201f1c; min-height: 24px; max-height: 160px; padding: 7px 4px;"></textarea>
+          <button onClick="{{ toggleVoice }}" style="{{ micStyle }}" style-hover="background: #e5e2d9;">{{ micLabel }}</button>
+          <button onClick="{{ send }}" style="{{ sendStyle }}">送出</button>
+        </div>
+        <div style="text-align: center; font-size: 11.5px; color: #a29d90; margin-top: 8px;">{{ footerHint }}</div>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+
+  <!-- ============ Models page ============ -->
+  <sc-if value="{{ isModels }}" hint-placeholder-val="{{ false }}">
+  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+    <div style="display: flex; align-items: center; gap: 12px; padding: 14px 24px; border-bottom: 1px solid #e3e0d8; background: #fbfaf8;">
+      <div style="flex: 1;">
+        <div style="font-size: 16px; font-weight: 600;">模型庫 Model Library</div>
+        <div style="font-size: 12px; color: #8b877c; margin-top: 2px;">依你的硬體標示適合度 · 下載安裝為擬真展示,實際回覆由 Claude 產生</div>
+      </div>
+      <div style="display: flex; align-items: center; gap: 6px; padding: 7px 12px; background: #f1efe9; border: 1px solid #e3e0d8; border-radius: 999px; font-size: 12.5px; color: #57534a;">
+        <span style="width: 7px; height: 7px; border-radius: 50%; background: oklch(0.55 0.12 150);"></span>
+        <span>{{ hwSummary }}</span>
+      </div>
+    </div>
+
+    <div style="flex: 1; display: flex; min-height: 0;">
+      <div style="flex: 1; overflow-y: auto; padding: 16px 20px;">
+        <div style="display: flex; flex-direction: column; gap: 8px; max-width: 720px;">
+          <sc-for list="{{ modelCards }}" as="md" hint-placeholder-count="5">
+            <div onClick="{{ md.select }}" style="{{ md.cardStyle }}" style-hover="border-color: #b9b5a9;">
+              <div style="width: 38px; height: 38px; border-radius: 10px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; background: #f1efe9; color: #57534a;">{{ md.initial }}</div>
+              <div style="flex: 1; min-width: 0;">
+                <div style="display: flex; align-items: center; gap: 8px;">
+                  <span style="font-size: 14px; font-weight: 600;">{{ md.name }}</span>
+                  <span style="{{ md.fitStyle }}">{{ md.fitLabel }}</span>
+                </div>
+                <div style="font-size: 12.5px; color: #8b877c; margin-top: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ md.meta }}</div>
+                <sc-if value="{{ md.downloading }}" hint-placeholder-val="{{ false }}">
+                  <div style="height: 4px; background: #e8e6df; border-radius: 2px; margin-top: 8px; overflow: hidden;">
+                    <div style="{{ md.barStyle }}"></div>
+                  </div>
+                </sc-if>
+              </div>
+              <button onClick="{{ md.action }}" style="{{ md.actionStyle }}">{{ md.actionLabel }}</button>
+            </div>
+          </sc-for>
+        </div>
+      </div>
+
+      <sc-if value="{{ hasSelected }}" hint-placeholder-val="{{ false }}">
+        <div style="width: 320px; flex-shrink: 0; border-left: 1px solid #e3e0d8; background: #fbfaf8; overflow-y: auto; padding: 20px;">
+          <div style="display: flex; align-items: flex-start; justify-content: space-between;">
+            <div style="font-size: 17px; font-weight: 600;">{{ selName }}</div>
+            <button onClick="{{ closeDetail }}" style="border: none; background: transparent; color: #a29d90; font-size: 16px; cursor: pointer; padding: 2px 6px;" style-hover="color: #201f1c;">×</button>
+          </div>
+          <div style="margin-top: 6px;"><span style="{{ selFitStyle }}">{{ selFitLabel }}</span></div>
+          <div style="font-size: 13.5px; line-height: 1.7; color: #4a463d; margin: 14px 0;">{{ selDesc }}</div>
+          <div style="display: flex; flex-direction: column; border-top: 1px solid #e8e6df;">
+            <sc-for list="{{ selSpecs }}" as="sp" hint-placeholder-count="5">
+              <div style="display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-bottom: 1px solid #e8e6df; font-size: 12.5px;">
+                <span style="color: #8b877c;">{{ sp.k }}</span>
+                <span style="font-weight: 500; text-align: right;">{{ sp.v }}</span>
+              </div>
+            </sc-for>
+          </div>
+          <div style="font-size: 12.5px; line-height: 1.6; color: #6d685c; background: #f1efe9; border-radius: 10px; padding: 10px 12px; margin-top: 14px;">{{ selFitNote }}</div>
+          <button onClick="{{ selAction }}" style="{{ selActionStyle }}">{{ selActionLabel }}</button>
+        </div>
+      </sc-if>
+    </div>
+  </div>
+  </sc-if>
+
+  <!-- ============ System page ============ -->
+  <sc-if value="{{ isSystem }}" hint-placeholder-val="{{ false }}">
+  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+    <div style="padding: 14px 24px; border-bottom: 1px solid #e3e0d8; background: #fbfaf8;">
+      <div style="font-size: 16px; font-weight: 600;">系統資訊 System Info</div>
+      <div style="font-size: 12px; color: #8b877c; margin-top: 2px;">由瀏覽器 API 偵測,數值為約略值(記憶體回報上限 8 GB)</div>
+    </div>
+    <div style="flex: 1; overflow-y: auto; padding: 20px 24px;">
+      <div style="max-width: 720px; display: flex; flex-direction: column;">
+        <sc-for list="{{ hwCards }}" as="h" hint-placeholder-count="6">
+          <div style="display: flex; align-items: baseline; gap: 16px; padding: 12px 2px; border-bottom: 1px solid #e8e6df;">
+            <div style="width: 190px; flex-shrink: 0; font-size: 13px; color: #8b877c;">{{ h.label }}</div>
+            <div style="flex: 1; font-size: 14px; font-weight: 500; word-break: break-word; line-height: 1.5;">{{ h.value }}</div>
+            <div style="font-size: 12px; color: #a29d90; text-align: right; max-width: 220px; line-height: 1.5;">{{ h.note }}</div>
+          </div>
+        </sc-for>
+      </div>
+      <div style="max-width: 720px; margin-top: 16px; background: #eef0f8; border: 1px solid oklch(0.85 0.05 262); border-radius: 12px; padding: 16px 18px;">
+        <div style="font-size: 13px; font-weight: 600; color: oklch(0.45 0.13 262);">建議 Recommendation</div>
+        <div style="font-size: 13.5px; line-height: 1.7; color: #4a463d; margin-top: 6px;">{{ recommendation }}</div>
+      </div>
+    </div>
+  </div>
+  </sc-if>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;showTimestamps&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;介面 Interface&quot; },
+  &quot;enterToSend&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;介面 Interface&quot; },
+  &quot;showPet&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;療癒 Comfort&quot; },
+  &quot;replyMaxTokens&quot;: { &quot;editor&quot;: &quot;int&quot;, &quot;default&quot;: 2000, &quot;min&quot;: 256, &quot;max&quot;: 8000, &quot;step&quot;: 256, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;模型 Model&quot; }
+}">
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    let convos = [];
+    let installed = [];
+    try { convos = JSON.parse(localStorage.getItem('llm-workbench-v1') || '[]'); } catch (e) {}
+    try { installed = JSON.parse(localStorage.getItem('llm-workbench-installed') || '[]'); } catch (e) {}
+    if (!convos.length) convos = [this.makeConvo()];
+    this.state = {
+      page: 'chat',
+      convos: convos, currentId: convos[0].id,
+      draft: '', showSystem: false, attachments: [], loading: false, recording: false, copiedKey: null,
+      currentStep: '', doneSteps: [], liveLogOpen: false, openLogs: {},
+      installed: installed, downloads: {}, selectedId: null,
+      petMessage: '',
+      hw: { ram: 8, cores: 4, gpu: '偵測中…', platform: '', screen: '', lang: '', dpr: 1 }
+    };
+    this.rec = null; this.scrollEl = null; this.stepTimer = null; this.stepsQueue = [];
+    this.dlTimers = {};
+  }
+
+  componentDidMount() {
+    const nav = navigator;
+    let gpu = '無法偵測';
+    try {
+      const c = document.createElement('canvas');
+      const gl = c.getContext('webgl');
+      const ext = gl.getExtension('WEBGL_debug_renderer_info');
+      if (ext) gpu = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL);
+    } catch (e) {}
+    this.setState({
+      hw: {
+        ram: nav.deviceMemory || 8,
+        cores: nav.hardwareConcurrency || 4,
+        gpu: gpu,
+        platform: nav.platform || (nav.userAgentData && nav.userAgentData.platform) || '未知',
+        screen: screen.width + ' × ' + screen.height,
+        lang: nav.language,
+        dpr: window.devicePixelRatio || 1
+      }
+    });
+  }
+
+  componentWillUnmount() {
+    if (this.stepTimer) clearInterval(this.stepTimer);
+    Object.values(this.dlTimers).forEach(t => clearInterval(t));
+  }
+
+  catalog() {
+    return [
+      { id: 'llama3.2-3b', name: 'Llama 3.2 3B', family: 'Meta', params: '3B', size: 2.0, quant: 'Q4_K_M', ctx: '128K', license: 'Llama Community', tags: '輕量 · 通用 · 快速', desc: 'Meta 的輕量級模型,適合日常問答與摘要,在低階硬體上也能流暢執行。' },
+      { id: 'phi3-mini', name: 'Phi-3 Mini 3.8B', family: 'Microsoft', params: '3.8B', size: 2.3, quant: 'Q4_K_M', ctx: '128K', license: 'MIT', tags: '輕量 · 推理 · 教育', desc: 'Microsoft 以高品質資料訓練的小模型,推理與數學表現優於同級。' },
+      { id: 'mistral-7b', name: 'Mistral 7B', family: 'Mistral AI', params: '7B', size: 4.1, quant: 'Q4_K_M', ctx: '32K', license: 'Apache 2.0', tags: '通用 · 程式 · 高效', desc: '效率極高的 7B 模型,程式碼與英文任務表現扎實,授權寬鬆。' },
+      { id: 'qwen2.5-7b', name: 'Qwen 2.5 7B', family: 'Alibaba', params: '7B', size: 4.7, quant: 'Q4_K_M', ctx: '128K', license: 'Apache 2.0', tags: '中文強 · 通用 · 程式', desc: '中文能力突出的開源模型,繁簡中文問答、寫作與翻譯都很可靠。' },
+      { id: 'deepseek-r1-8b', name: 'DeepSeek-R1 8B', family: 'DeepSeek', params: '8B', size: 4.9, quant: 'Q4_K_M', ctx: '64K', license: 'MIT', tags: '推理 · 思考鏈 · 數學', desc: '蒸餾自 DeepSeek-R1 的推理模型,回答前會展開思考步驟,適合數學與邏輯題。' },
+      { id: 'gemma2-9b', name: 'Gemma 2 9B', family: 'Google', params: '9B', size: 5.4, quant: 'Q4_K_M', ctx: '8K', license: 'Gemma Terms', tags: '通用 · 寫作 · 安全', desc: 'Google 開源的中型模型,寫作流暢、回答穩健。' },
+      { id: 'qwen2.5-72b', name: 'Qwen 2.5 72B', family: 'Alibaba', params: '72B', size: 47, quant: 'Q4_K_M', ctx: '128K', license: 'Qwen License', tags: '旗艦 · 中文強 · 複雜任務', desc: '開源旗艦等級,接近商用模型的能力,需要大量記憶體或高階顯卡。' },
+      { id: 'llama3.3-70b', name: 'Llama 3.3 70B', family: 'Meta', params: '70B', size: 40, quant: 'Q4_K_M', ctx: '128K', license: 'Llama Community', tags: '旗艦 · 推理 · 多語言', desc: 'Meta 最強開源版本之一,多語言與複雜推理能力出色,硬體門檻高。' },
+      { id: 'gemma2-2b', name: 'Gemma 2 2B', family: 'Google', params: '2B', size: 1.6, quant: 'Q4_K_M', ctx: '8K', license: 'Gemma Terms', tags: '超輕量 · 入門 · 省資源', desc: '最輕量的選擇之一,幾乎任何裝置都能跑,適合快速測試與簡單任務。' },
+      { id: 'llama3.1-8b', name: 'Llama 3.1 8B', family: 'Meta', params: '8B', size: 4.9, quant: 'Q4_K_M', ctx: '128K', license: 'Llama Community', tags: '通用 · 多語言 · 平衡', desc: '能力與資源需求平衡的主力型號,社群生態最完整。' },
+      { id: 'qwen2.5-coder-7b', name: 'Qwen 2.5 Coder 7B', family: 'Alibaba', params: '7B', size: 4.7, quant: 'Q4_K_M', ctx: '128K', license: 'Apache 2.0', tags: '程式專精 · 除錯 · 補全', desc: '專為程式任務微調,寫程式、除錯與程式碼解釋優於同級通用模型。' },
+      { id: 'llava-7b', name: 'LLaVA 1.6 7B', family: 'LLaVA', params: '7B', size: 4.7, quant: 'Q4_K_M', ctx: '32K', license: 'Apache 2.0', tags: '視覺 · 圖片理解 · 多模態', desc: '可以看圖的開源模型,支援圖片描述、圖表解讀等視覺任務。' },
+      { id: 'nemotron-mini-4b', name: 'Nemotron Mini 4B', family: 'NVIDIA', params: '4B', size: 2.7, quant: 'Q4_K_M', ctx: '4K', license: 'NVIDIA Open Model', tags: 'NVIDIA · 輕量 · 角色扮演/RAG', desc: 'NVIDIA 開源的小模型,針對回應速度與裝置端部署最佳化,適合 RAG 與函式呼叫。' },
+      { id: 'nemotron-70b', name: 'Llama 3.1 Nemotron 70B', family: 'NVIDIA', params: '70B', size: 43, quant: 'Q4_K_M', ctx: '128K', license: 'Llama Community + NVIDIA', tags: 'NVIDIA · 旗艦 · 對齊優化', desc: 'NVIDIA 以 RLHF 強化的 Llama 3.1 70B,回答有用度評測名列前茅,需高階硬體。' },
+      { id: 'mixtral-8x7b', name: 'Mixtral 8x7B', family: 'Mistral AI', params: '46.7B (MoE)', size: 26, quant: 'Q4_K_M', ctx: '32K', license: 'Apache 2.0', tags: 'MoE · 高效旗艦 · 多語言', desc: '混合專家架構,推理時只啟用部分參數,以較低成本達到接近大模型的品質。' }
+    ];
+  }
+
+  fitOf(m) {
+    const ram = this.state.hw.ram || 8;
+    if (m.size <= ram * 0.5) return { level: 'good', label: '適合', color: 'oklch(0.55 0.12 150)', bg: 'oklch(0.95 0.03 150)', note: '模型大小 ' + m.size + ' GB,遠低於偵測到的記憶體(約 ' + ram + ' GB),可流暢執行。' };
+    if (m.size <= ram * 0.9) return { level: 'ok', label: '勉強可用', color: 'oklch(0.6 0.12 75)', bg: 'oklch(0.95 0.04 85)', note: '模型大小 ' + m.size + ' GB,接近記憶體上限(約 ' + ram + ' GB),執行時可能變慢,建議關閉其他程式。' };
+    return { level: 'bad', label: '不適合', color: 'oklch(0.55 0.15 25)', bg: 'oklch(0.95 0.03 25)', note: '模型大小 ' + m.size + ' GB,超過偵測到的記憶體(約 ' + ram + ' GB),不建議在此裝置執行。' };
+  }
+
+  startDownload(id) {
+    if (this.dlTimers[id]) return;
+    const m = this.catalog().find(x => x.id === id);
+    this.setState(s => ({ downloads: { ...s.downloads, [id]: 0 } }));
+    const speed = Math.max(1.2, 14 / m.size);
+    this.dlTimers[id] = setInterval(() => {
+      this.setState(s => {
+        const pct = (s.downloads[id] || 0) + speed * (0.6 + Math.random() * 0.8);
+        if (pct >= 100) {
+          clearInterval(this.dlTimers[id]); delete this.dlTimers[id];
+          const downloads = { ...s.downloads }; delete downloads[id];
+          const installed = [...s.installed, id];
+          try { localStorage.setItem('llm-workbench-installed', JSON.stringify(installed)); } catch (e) {}
+          return { downloads: downloads, installed: installed };
+        }
+        return { downloads: { ...s.downloads, [id]: pct } };
+      });
+    }, 200);
+  }
+
+  uninstall(id) {
+    this.setState(s => {
+      const installed = s.installed.filter(x => x !== id);
+      try { localStorage.setItem('llm-workbench-installed', JSON.stringify(installed)); } catch (e) {}
+      return { installed: installed };
+    });
+  }
+
+  makeConvo() {
+    return { id: 'c' + Date.now() + Math.random().toString(36).slice(2, 6), title: '新對話', model: 'claude-haiku-4-5', system: '', messages: [] };
+  }
+  persist() { try { localStorage.setItem('llm-workbench-v1', JSON.stringify(this.state.convos)); } catch (e) {} }
+  current() { return this.state.convos.find(c => c.id === this.state.currentId) || this.state.convos[0]; }
+  updateCurrent(fn) {
+    this.setState(s => ({ convos: s.convos.map(c => c.id === s.currentId ? fn({ ...c }) : c) }), () => this.persist());
+  }
+  componentDidUpdate() {
+    if (this.scrollEl && this._shouldScroll) { this._shouldScroll = false; this.scrollEl.scrollTop = this.scrollEl.scrollHeight; }
+  }
+
+  parseSegments(text, msgKey) {
+    const segs = [];
+    const re = /```(\w*)\n?([\s\S]*?)```/g;
+    let last = 0, match, i = 0;
+    while ((match = re.exec(text)) !== null) {
+      if (match.index > last) segs.push(this.textSeg(text.slice(last, match.index).trim()));
+      segs.push(this.codeSeg(match[1] || 'code', match[2].replace(/\n$/, ''), msgKey + '-code-' + i));
+      last = re.lastIndex; i++;
+    }
+    if (last < text.length) segs.push(this.textSeg(text.slice(last).trim()));
+    return segs.filter(s => s.isCode || s.content);
+  }
+  textSeg(content) { return { isText: true, isCode: false, content: content }; }
+  codeSeg(lang, code, key) {
+    const copied = this.state.copiedKey === key;
+    return {
+      isText: false, isCode: true, lang: lang, content: code, highlighted: this.highlight(code),
+      copyLabel: copied ? '已複製 ✓' : '複製',
+      copy: () => {
+        try { navigator.clipboard.writeText(code); } catch (e) {}
+        this.setState({ copiedKey: key });
+        setTimeout(() => this.setState(s => s.copiedKey === key ? { copiedKey: null } : null), 1600);
+      }
+    };
+  }
+  highlight(code) {
+    const re = /(\/\/[^\n]*|#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(const|let|var|function|return|if|elif|else|for|while|class|import|from|export|def|async|await|new|try|catch|except|print|in|of|not|and|or|lambda|true|false|null|None|True|False|undefined)\b|(\b\d+(?:\.\d+)?\b)/g;
+    const out = []; let last = 0, m, k = 0;
+    while ((m = re.exec(code)) !== null) {
+      if (m.index > last) out.push(code.slice(last, m.index));
+      let color = '#d6d3c8', fontStyle = 'normal';
+      if (m[1]) { color = '#7d7a6e'; fontStyle = 'italic'; }
+      else if (m[2]) { color = '#a8c08a'; }
+      else if (m[3]) { color = '#88aede'; }
+      else if (m[4]) { color = '#d0a06a'; }
+      out.push(React.createElement('span', { key: k++, style: { color: color, fontStyle: fontStyle } }, m[0]));
+      last = re.lastIndex;
+    }
+    if (last < code.length) out.push(code.slice(last));
+    return React.createElement(React.Fragment, null, out);
+  }
+
+  realModel(model) {
+    if (model === 'claude-haiku-4-5' || model === 'claude-sonnet-4-5') return model;
+    return 'claude-haiku-4-5';
+  }
+  modelLabel(model) {
+    if (model === 'claude-haiku-4-5') return 'Claude Haiku 4.5';
+    if (model === 'claude-sonnet-4-5') return 'Claude Sonnet 4.5';
+    const m = this.catalog().find(x => x.id === model);
+    return m ? m.name + '(本機模擬)' : model;
+  }
+
+  async fetchSteps(question) {
+    try {
+      const res = await window.claude.complete({
+        model: 'claude-haiku-4-5', max_tokens: 300,
+        messages: [{ role: 'user', content: '你是一個 LLM 的思考規劃器。針對以下使用者問題,列出你回答時會實際經過的 4 個簡短思考步驟(每步 8~15 個中文字,動詞開頭,例如「拆解問題的核心需求」)。只輸出 JSON 字串陣列,不要其他文字。\n\n問題:' + question.slice(0, 500) }]
+      });
+      const jm = res.match(/\[[\s\S]*\]/);
+      if (jm) {
+        const arr = JSON.parse(jm[0]);
+        if (Array.isArray(arr) && arr.length) return arr.map(String).slice(0, 6);
+      }
+    } catch (e) {}
+    return ['理解問題的核心需求', '搜尋相關知識與脈絡', '組織回答的結構', '檢查內容並潤飾'];
+  }
+
+  startStepRotation() {
+    if (this.stepTimer) clearInterval(this.stepTimer);
+    this.stepTimer = setInterval(() => {
+      this.setState(s => {
+        if (!s.loading) return null;
+        if (this.stepsQueue.length) {
+          const next = this.stepsQueue.shift();
+          const done = s.currentStep && s.currentStep !== '正在理解問題…' ? [...s.doneSteps, { text: s.currentStep }] : s.doneSteps;
+          return { currentStep: next + '…', doneSteps: done };
+        }
+        if (s.currentStep !== '正在組織最終回答…') {
+          const done = s.currentStep ? [...s.doneSteps, { text: s.currentStep.replace(/…$/, '') }] : s.doneSteps;
+          return { currentStep: '正在組織最終回答…', doneSteps: done };
+        }
+        return null;
+      });
+    }, 2400);
+  }
+  stopStepRotation() { if (this.stepTimer) { clearInterval(this.stepTimer); this.stepTimer = null; } }
+
+  async send() {
+    const convo = this.current();
+    const text = this.state.draft.trim();
+    const atts = this.state.attachments;
+    if ((!text && !atts.length) || this.state.loading) return;
+
+    let fullText = text;
+    const textFiles = atts.filter(a => !a.isImage);
+    if (textFiles.length) fullText += '\n\n' + textFiles.map(f => '附件 ' + f.name + ':\n```\n' + f.content + '\n```').join('\n\n');
+    const images = atts.filter(a => a.isImage).map(a => a.dataUrl);
+
+    const userMsg = { role: 'user', text: fullText.trim() || '(附件)', images: images, time: this.now() };
+    this._shouldScroll = true;
+    this.updateCurrent(c => {
+      c.messages = [...c.messages, userMsg];
+      if (c.title === '新對話' && text) c.title = text.slice(0, 26);
+      return c;
+    });
+    this.setState({ draft: '', attachments: [], loading: true, currentStep: '正在理解問題…', doneSteps: [], liveLogOpen: false });
+    this.stepsQueue = [];
+    this.startStepRotation();
+    this.fetchSteps(text || '(使用者傳送了附件)').then(steps => { this.stepsQueue = steps; });
+
+    let allSteps = [];
+    try {
+      const msgs = [...convo.messages, userMsg].map(m => {
+        if (m.images && m.images.length) {
+          return { role: m.role, content: [
+            ...m.images.map(u => ({ type: 'image', source: { type: 'base64', media_type: (u.match(/^data:(.*?);/) || [])[1] || 'image/png', data: u.split(',')[1] } })),
+            { type: 'text', text: m.text || ' ' }
+          ] };
+        }
+        return { role: m.role, content: m.text };
+      });
+      const body = { messages: msgs, model: this.realModel(convo.model), max_tokens: this.props.replyMaxTokens ?? 2000 };
+      if (convo.system && convo.system.trim()) body.system = convo.system.trim();
+      const reply = await window.claude.complete(body);
+      this.stopStepRotation();
+      allSteps = [...this.state.doneSteps.map(d => d.text), this.state.currentStep.replace(/…$/, ''), ...this.stepsQueue].filter(Boolean);
+      this._shouldScroll = true;
+      this.updateCurrent(c => { c.messages = [...c.messages, { role: 'assistant', text: reply, time: this.now(), steps: allSteps }]; return c; });
+    } catch (e) {
+      this.stopStepRotation();
+      this._shouldScroll = true;
+      this.updateCurrent(c => { c.messages = [...c.messages, { role: 'assistant', text: '⚠ 呼叫模型時發生錯誤:' + (e && e.message ? e.message : e) + '\n請稍後再試。', time: this.now() }]; return c; });
+    }
+    this.stepsQueue = [];
+    this.setState({ loading: false, currentStep: '', doneSteps: [], liveLogOpen: false });
+  }
+
+  now() {
+    const d = new Date();
+    return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+  }
+
+  toggleVoice() {
+    if (this.rec) { try { this.rec.stop(); } catch (e) {} return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { alert('此瀏覽器不支援語音輸入(建議使用 Chrome)'); return; }
+    const r = new SR();
+    r.lang = 'zh-TW'; r.interimResults = false;
+    r.onresult = (e) => {
+      const t = Array.from(e.results).map(res => res[0].transcript).join('');
+      if (t) this.setState(s => ({ draft: (s.draft + ' ' + t).trim() }));
+    };
+    r.onend = () => { this.rec = null; this.setState({ recording: false }); };
+    r.onerror = () => { this.rec = null; this.setState({ recording: false }); };
+    try { r.start(); this.rec = r; this.setState({ recording: true }); } catch (e) {}
+  }
+
+  exportConvo() {
+    const c = this.current();
+    if (!c.messages.length) return;
+    let md = '# ' + c.title + '\n\n模型 Model: ' + this.modelLabel(c.model) + '\n';
+    if (c.system) md += '系統提示 System: ' + c.system + '\n';
+    md += '\n---\n\n';
+    c.messages.forEach(m => {
+      md += '**' + (m.role === 'user' ? 'You' : 'Assistant') + (m.time ? ' (' + m.time + ')' : '') + ':**\n\n';
+      if (m.steps && m.steps.length) md += '> 思考過程: ' + m.steps.join(' → ') + '\n\n';
+      md += m.text + '\n\n---\n\n';
+    });
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = c.title.replace(/[\\/:*?"<>|]/g, '_') + '.md';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  onFilePicked(e) {
+    const files = Array.from(e.target.files || []);
+    files.forEach(f => {
+      const isImage = f.type.startsWith('image/');
+      const reader = new FileReader();
+      reader.onload = () => {
+        this.setState(s => ({
+          attachments: [...s.attachments, isImage
+            ? { name: f.name, isImage: true, dataUrl: reader.result }
+            : { name: f.name, isImage: false, content: String(reader.result).slice(0, 20000) }]
+        }));
+      };
+      if (isImage) reader.readAsDataURL(f); else reader.readAsText(f);
+    });
+    e.target.value = '';
+  }
+
+  petClick() {
+    const phrases = ['休息一下,喝口水吧', '你今天做得很好', '慢慢來,比較快', '記得伸展一下肩膀', '我在這裡陪你', '深呼吸,再繼續'];
+    this.setState({ petMessage: phrases[Math.floor(Math.random() * phrases.length)] });
+    if (this._petTimer) clearTimeout(this._petTimer);
+    this._petTimer = setTimeout(() => this.setState({ petMessage: '' }), 3200);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const convo = this.current();
+    const showTimestamps = this.props.showTimestamps ?? true;
+    const enterToSend = this.props.enterToSend ?? true;
+    const showPet = this.props.showPet ?? true;
+    const accent = 'oklch(0.52 0.13 262)';
+
+    const navItems = [
+      { key: 'chat', label: '對話 Chat', icon: '◇' },
+      { key: 'models', label: '模型庫 Models', icon: '▤' },
+      { key: 'system', label: '系統資訊 System', icon: '◎' }
+    ].map(n => ({
+      label: n.label, icon: n.icon,
+      style: {
+        display: 'flex', alignItems: 'center', gap: '10px', padding: '8px 10px',
+        borderRadius: '8px', cursor: 'pointer', fontSize: '13.5px',
+        background: s.page === n.key ? '#dedbd2' : 'transparent',
+        fontWeight: s.page === n.key ? 600 : 400,
+        color: s.page === n.key ? '#201f1c' : '#4a463d'
+      },
+      go: () => this.setState({ page: n.key })
+    }));
+
+    const convoList = s.convos.map(c => ({
+      title: c.title,
+      style: {
+        display: 'flex', alignItems: 'center', gap: '4px', padding: '8px 10px',
+        borderRadius: '8px', cursor: 'pointer',
+        background: c.id === s.currentId ? '#dedbd2' : 'transparent',
+        fontWeight: c.id === s.currentId ? 500 : 400
+      },
+      select: () => this.setState({ currentId: c.id, showSystem: false }),
+      remove: (e) => {
+        e.stopPropagation();
+        this.setState(st => {
+          let convos = st.convos.filter(x => x.id !== c.id);
+          if (!convos.length) convos = [this.makeConvo()];
+          return { convos: convos, currentId: st.currentId === c.id ? convos[0].id : st.currentId };
+        }, () => this.persist());
+      }
+    }));
+
+    const messagesView = convo.messages.map((m, i) => {
+      const isUser = m.role === 'user';
+      const logKey = convo.id + '-' + i;
+      const open = !!s.openLogs[logKey];
+      const steps = m.steps || [];
+      return {
+        name: isUser ? 'You' : 'Assistant',
+        avatarText: isUser ? 'U' : 'A',
+        avatarStyle: {
+          width: '30px', height: '30px', borderRadius: '8px', flexShrink: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: '13px', fontWeight: 600,
+          background: isUser ? '#dedbd2' : accent, color: isUser ? '#4a463d' : '#ffffff'
+        },
+        time: m.time || '', showTime: showTimestamps && !!m.time,
+        hasImages: !!(m.images && m.images.length),
+        images: (m.images || []).map(u => ({
+          style: { width: '220px', height: '150px', borderRadius: '10px', border: '1px solid #e3e0d8', backgroundImage: 'url(' + u + ')', backgroundSize: 'cover', backgroundPosition: 'center' }
+        })),
+        hasSteps: !isUser && steps.length > 0,
+        stepsOpen: open,
+        stepsArrow: open ? '▾' : '▸',
+        stepsLabel: '思考過程 · ' + steps.length + ' 步',
+        steps: steps.map(t => ({ text: t })),
+        toggleSteps: () => this.setState(st => ({ openLogs: { ...st.openLogs, [logKey]: !st.openLogs[logKey] } })),
+        segments: this.parseSegments(m.text || '', 'm' + i)
+      };
+    });
+
+    const installedModels = s.installed.map(id => this.catalog().find(m => m.id === id)).filter(Boolean);
+    const modelOptions = [
+      { value: 'claude-haiku-4-5', label: 'Claude Haiku 4.5 · 快速' },
+      { value: 'claude-sonnet-4-5', label: 'Claude Sonnet 4.5 · 強大' },
+      ...installedModels.map(m => ({ value: m.id, label: m.name + ' · 本機' }))
+    ];
+
+    const modelCards = this.catalog().map(m => {
+      const fit = this.fitOf(m);
+      const installed = s.installed.includes(m.id);
+      const pct = s.downloads[m.id];
+      const downloading = pct !== undefined;
+      let actionLabel = '下載', actionBg = accent, actionColor = '#fff';
+      if (installed) { actionLabel = '移除'; actionBg = '#f1efe9'; actionColor = '#8b877c'; }
+      else if (downloading) { actionLabel = Math.floor(pct) + '%'; actionBg = '#e8e6df'; actionColor = '#57534a'; }
+      else if (fit.level === 'bad') { actionBg = '#d5d2ca'; }
+      return {
+        name: m.name, initial: m.family[0],
+        meta: m.family + ' · ' + m.params + ' 參數 · ' + m.size + ' GB · ' + m.tags,
+        fitLabel: fit.label,
+        fitStyle: { fontSize: '11px', fontWeight: 600, padding: '2px 8px', borderRadius: '999px', color: fit.color, background: fit.bg, flexShrink: 0 },
+        cardStyle: {
+          display: 'flex', alignItems: 'center', gap: '14px', padding: '14px 16px',
+          background: '#ffffff', borderRadius: '12px', cursor: 'pointer',
+          border: '1px solid ' + (s.selectedId === m.id ? accent : '#e3e0d8')
+        },
+        downloading: downloading,
+        barStyle: { height: '100%', width: (pct || 0) + '%', background: accent, borderRadius: '2px', transition: 'width 0.2s' },
+        select: () => this.setState({ selectedId: m.id }),
+        actionLabel: actionLabel,
+        actionStyle: {
+          flexShrink: 0, padding: '7px 16px', border: 'none', borderRadius: '8px',
+          background: actionBg, color: actionColor, fontFamily: 'inherit',
+          fontSize: '13px', fontWeight: 600, cursor: 'pointer', minWidth: '64px'
+        },
+        action: (e) => {
+          e.stopPropagation();
+          if (installed) this.uninstall(m.id);
+          else if (!downloading) this.startDownload(m.id);
+        }
+      };
+    });
+
+    const sel = this.catalog().find(m => m.id === s.selectedId);
+    let selVals = {};
+    if (sel) {
+      const fit = this.fitOf(sel);
+      const installed = s.installed.includes(sel.id);
+      const pct = s.downloads[sel.id];
+      const downloading = pct !== undefined;
+      selVals = {
+        selName: sel.name,
+        selDesc: sel.desc,
+        selFitLabel: fit.label + ' · ' + this.state.hw.ram + ' GB 記憶體',
+        selFitStyle: { fontSize: '11.5px', fontWeight: 600, padding: '3px 10px', borderRadius: '999px', color: fit.color, background: fit.bg },
+        selFitNote: fit.note,
+        selSpecs: [
+          { k: '開發者', v: sel.family },
+          { k: '參數量', v: sel.params },
+          { k: '檔案大小', v: sel.size + ' GB' },
+          { k: '量化', v: sel.quant },
+          { k: '上下文長度', v: sel.ctx },
+          { k: '授權', v: sel.license }
+        ],
+        selActionLabel: installed ? '已安裝 · 點擊移除' : downloading ? '下載中 ' + Math.floor(pct) + '%' : '下載並安裝',
+        selActionStyle: {
+          width: '100%', marginTop: '16px', padding: '11px', border: 'none', borderRadius: '10px',
+          background: installed ? '#f1efe9' : downloading ? '#e8e6df' : accent,
+          color: installed ? '#8b877c' : downloading ? '#57534a' : '#ffffff',
+          fontFamily: 'inherit', fontSize: '13.5px', fontWeight: 600, cursor: 'pointer'
+        },
+        selAction: () => {
+          if (installed) this.uninstall(sel.id);
+          else if (!downloading) this.startDownload(sel.id);
+        }
+      };
+    }
+
+    const hw = s.hw;
+    const hwCards = [
+      { label: '記憶體 Memory', value: '約 ' + hw.ram + ' GB', note: '瀏覽器回報值,上限 8 GB;實際可能更多' },
+      { label: 'CPU 核心 Cores', value: hw.cores + ' 核心', note: '邏輯處理器數量' },
+      { label: '顯示晶片 GPU', value: hw.gpu, note: '由 WebGL 偵測' },
+      { label: '作業系統 Platform', value: hw.platform || '未知', note: '瀏覽器回報平台' },
+      { label: '螢幕 Display', value: hw.screen + ' @ ' + hw.dpr + 'x', note: '解析度與縮放比例' },
+      { label: '語言 Language', value: hw.lang, note: '系統偏好語言' }
+    ];
+    const goodCount = this.catalog().filter(m => this.fitOf(m).level === 'good').length;
+    const okCount = this.catalog().filter(m => this.fitOf(m).level === 'ok').length;
+
+    const suggestions = ['用 Python 寫一個簡單的網頁爬蟲', '解釋 Transformer 的注意力機制', '幫我把一段中文翻成道地的英文']
+      .map(label => ({ label: label, use: () => this.setState({ draft: label }) }));
+
+    const attachmentChips = s.attachments.map((a, i) => ({
+      name: (a.isImage ? '🖼 ' : '📄 ') + a.name,
+      remove: () => this.setState(st => ({ attachments: st.attachments.filter((_, j) => j !== i) }))
+    }));
+
+    const canSend = !s.loading && (s.draft.trim().length > 0 || s.attachments.length > 0);
+
+    return {
+      isChat: s.page === 'chat', isModels: s.page === 'models', isSystem: s.page === 'system',
+      notChat: s.page !== 'chat',
+      navItems: navItems,
+      convoList: convoList, messagesView: messagesView, suggestions: suggestions,
+      attachmentChips: attachmentChips, hasAttachments: s.attachments.length > 0,
+      noMessages: convo.messages.length === 0 && !s.loading,
+      loading: s.loading,
+      currentStep: s.currentStep,
+      doneSteps: s.doneSteps,
+      hasDoneSteps: s.doneSteps.length > 0,
+      liveLogOpen: s.liveLogOpen,
+      liveLogLabel: s.liveLogOpen ? '隱藏已完成步驟' : '顯示已完成步驟(' + s.doneSteps.length + ')',
+      toggleLiveLog: () => this.setState(st => ({ liveLogOpen: !st.liveLogOpen })),
+      currentTitle: convo.title, currentModel: convo.model,
+      modelOptions: modelOptions,
+      systemPrompt: convo.system, showSystem: s.showSystem,
+      draft: s.draft,
+      showPet: showPet && s.page === 'chat',
+      petSpeaking: !!s.petMessage, petMessage: s.petMessage,
+      petClick: () => this.petClick(),
+      micLabel: s.recording ? '● 錄音中' : '語音',
+      micStyle: {
+        height: '36px', padding: '0 12px', flexShrink: 0, border: 'none', borderRadius: '9px',
+        background: s.recording ? '#f6dcd7' : '#f1efe9', color: s.recording ? '#c0392b' : '#6d685c',
+        fontFamily: 'inherit', fontSize: '13px', cursor: 'pointer', fontWeight: s.recording ? 600 : 400
+      },
+      sendStyle: {
+        height: '36px', padding: '0 16px', flexShrink: 0, border: 'none', borderRadius: '9px',
+        background: canSend ? accent : '#d5d2ca', color: '#ffffff', fontFamily: 'inherit',
+        fontSize: '13.5px', fontWeight: 600, cursor: canSend ? 'pointer' : 'default', transition: 'background 0.15s'
+      },
+      systemBtnStyle: {
+        padding: '7px 12px', borderRadius: '8px', fontFamily: 'inherit', fontSize: '13px', cursor: 'pointer',
+        border: '1px solid ' + (s.showSystem || (convo.system && convo.system.trim()) ? accent : '#d5d2ca'),
+        background: s.showSystem ? '#eef0f8' : '#ffffff',
+        color: (convo.system && convo.system.trim()) ? 'oklch(0.45 0.13 262)' : '#201f1c'
+      },
+      footerHint: (enterToSend ? 'Enter 送出 · Shift+Enter 換行 · ' : '') + '回覆由 ' + this.modelLabel(convo.model) + ' 產生',
+      hwSummary: '記憶體約 ' + hw.ram + ' GB · ' + hw.cores + ' 核心',
+      modelCards: modelCards,
+      hasSelected: !!sel,
+      closeDetail: () => this.setState({ selectedId: null }),
+      ...selVals,
+      hwCards: hwCards,
+      recommendation: '依偵測結果(記憶體約 ' + hw.ram + ' GB、' + hw.cores + ' 核心),模型庫中有 ' + goodCount + ' 個模型標示「適合」、' + okCount + ' 個「勉強可用」。建議從 7B 以下的量化模型開始,例如 Qwen 2.5 7B(中文較強)或 Llama 3.2 3B(最輕量)。注意:瀏覽器回報的記憶體上限為 8 GB,實際硬體可能更高。',
+      scrollRef: (el) => { this.scrollEl = el; },
+      fileRef: (el) => { this.fileEl = el; },
+      pickFile: () => { if (this.fileEl) this.fileEl.click(); },
+      onFilePicked: (e) => this.onFilePicked(e),
+      newConvo: () => {
+        const empty = this.state.convos.find(c => !c.messages.length);
+        if (empty) { this.setState({ currentId: empty.id }); return; }
+        const c = this.makeConvo();
+        this.setState(st => ({ convos: [c, ...st.convos], currentId: c.id }), () => this.persist());
+      },
+      toggleSystem: () => this.setState(st => ({ showSystem: !st.showSystem })),
+      exportConvo: () => this.exportConvo(),
+      toggleVoice: () => this.toggleVoice(),
+      send: () => this.send(),
+      onDraftChange: (e) => this.setState({ draft: e.target.value }),
+      onSystemChange: (e) => this.updateCurrent(c => { c.system = e.target.value; return c; }),
+      onModelChange: (e) => this.updateCurrent(c => { c.model = e.target.value; return c; }),
+      onKeyDown: (e) => {
+        if (enterToSend && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault(); this.send();
+        }
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>

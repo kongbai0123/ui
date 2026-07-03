@@ -1,0 +1,511 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&amp;family=IBM+Plex+Mono:wght@400;500&amp;family=Noto+Sans+TC:wght@400;500;700&amp;display=swap" rel="stylesheet">
+  <style>
+    html, body { margin: 0; padding: 0; height: 100%; background: #f6f5f2; }
+    * { box-sizing: border-box; }
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-thumb { background: #d5d2ca; border-radius: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    @keyframes dotPulse { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
+    textarea:focus, input:focus, select:focus { outline: none; }
+  </style>
+</helmet>
+
+<div style="display: flex; height: 100vh; width: 100%; font-family: 'IBM Plex Sans', 'Noto Sans TC', sans-serif; color: #201f1c; background: #f6f5f2; overflow: hidden;">
+
+  <!-- ============ Sidebar ============ -->
+  <div style="width: 264px; flex-shrink: 0; display: flex; flex-direction: column; background: #ecebe6; border-right: 1px solid #ddd9d0;">
+    <div style="display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px;">
+      <div style="width: 26px; height: 26px; border-radius: 7px; background: oklch(0.52 0.13 262); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600;">W</div>
+      <div style="font-size: 15px; font-weight: 600; letter-spacing: 0.2px;">LLM Workbench</div>
+    </div>
+
+    <div style="padding: 0 12px 10px;">
+      <button onClick="{{ newConvo }}" style="width: 100%; display: flex; align-items: center; justify-content: center; gap: 8px; padding: 9px 12px; border: 1px solid #cfccc2; border-radius: 8px; background: #ffffff; color: #201f1c; font-family: inherit; font-size: 13.5px; font-weight: 500; cursor: pointer;" style-hover="background: #fafaf7; border-color: #b9b5a9;">
+        <span style="font-size: 16px; line-height: 1; color: oklch(0.52 0.13 262);">+</span>
+        <span>新對話 New chat</span>
+      </button>
+    </div>
+
+    <div style="font-size: 11px; font-weight: 600; letter-spacing: 0.08em; color: #8b877c; padding: 8px 18px 6px; text-transform: uppercase;">History 歷史紀錄</div>
+
+    <div style="flex: 1; overflow-y: auto; padding: 0 8px 12px; display: flex; flex-direction: column; gap: 2px;">
+      <sc-for list="{{ convoList }}" as="c" hint-placeholder-count="4">
+        <div onClick="{{ c.select }}" style="{{ c.style }}" style-hover="background: #e2e0d9;">
+          <div style="flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13.5px;">{{ c.title }}</div>
+          <button onClick="{{ c.remove }}" title="刪除" style="border: none; background: transparent; color: #a29d90; font-size: 14px; cursor: pointer; padding: 2px 4px; border-radius: 4px; flex-shrink: 0;" style-hover="color: #c0392b; background: #d8d5cc;">×</button>
+        </div>
+      </sc-for>
+    </div>
+
+    <div style="padding: 12px 16px; border-top: 1px solid #ddd9d0; font-size: 11.5px; color: #8b877c; line-height: 1.5;">
+      本機儲存 · Local prototype<br>對話紀錄保存在此瀏覽器
+    </div>
+  </div>
+
+  <!-- ============ Main ============ -->
+  <div style="flex: 1; display: flex; flex-direction: column; min-width: 0;">
+
+    <!-- Header -->
+    <div style="display: flex; align-items: center; gap: 12px; padding: 10px 20px; border-bottom: 1px solid #e3e0d8; background: #fbfaf8;">
+      <div style="flex: 1; font-size: 14px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">{{ currentTitle }}</div>
+
+      <select value="{{ currentModel }}" onChange="{{ onModelChange }}" style="padding: 7px 10px; border: 1px solid #d5d2ca; border-radius: 8px; background: #ffffff; font-family: inherit; font-size: 13px; color: #201f1c; cursor: pointer;">
+        <option value="claude-haiku-4-5">Claude Haiku 4.5 · 快速</option>
+        <option value="claude-sonnet-4-5">Claude Sonnet 4.5 · 強大</option>
+      </select>
+
+      <button onClick="{{ toggleSystem }}" style="{{ systemBtnStyle }}" style-hover="border-color: #b9b5a9;">系統提示 System</button>
+      <button onClick="{{ exportConvo }}" style="padding: 7px 12px; border: 1px solid #d5d2ca; border-radius: 8px; background: #ffffff; font-family: inherit; font-size: 13px; color: #201f1c; cursor: pointer;" style-hover="border-color: #b9b5a9; background: #fafaf7;">匯出 Export</button>
+    </div>
+
+    <!-- System prompt panel -->
+    <sc-if value="{{ showSystem }}" hint-placeholder-val="{{ false }}">
+      <div style="padding: 12px 20px; background: #f1efe9; border-bottom: 1px solid #e3e0d8;">
+        <div style="font-size: 12px; font-weight: 600; color: #6d685c; margin-bottom: 6px;">系統提示 / 角色設定(套用於此對話)</div>
+        <textarea value="{{ systemPrompt }}" onChange="{{ onSystemChange }}" placeholder="例如:你是一位資深後端工程師,回答時以繁體中文為主,程式碼註解用英文。" style="width: 100%; min-height: 64px; resize: vertical; padding: 10px 12px; border: 1px solid #d5d2ca; border-radius: 8px; background: #ffffff; font-family: inherit; font-size: 13.5px; line-height: 1.6; color: #201f1c;"></textarea>
+      </div>
+    </sc-if>
+
+    <!-- Messages -->
+    <div ref="{{ scrollRef }}" style="flex: 1; overflow-y: auto; padding: 24px 0;">
+      <div style="max-width: 780px; margin: 0 auto; padding: 0 24px; display: flex; flex-direction: column; gap: 24px;">
+
+        <sc-if value="{{ noMessages }}" hint-placeholder-val="{{ true }}">
+          <div style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 80px 20px 40px; text-align: center;">
+            <div style="width: 52px; height: 52px; border-radius: 14px; background: oklch(0.52 0.13 262); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 600;">W</div>
+            <div style="font-size: 22px; font-weight: 600;">開始新的對話</div>
+            <div style="font-size: 14px; color: #8b877c; max-width: 400px; line-height: 1.6;">選擇模型、設定系統提示,或直接輸入問題。支援附件、語音輸入與程式碼高亮。</div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px;">
+              <sc-for list="{{ suggestions }}" as="s" hint-placeholder-count="3">
+                <button onClick="{{ s.use }}" style="padding: 8px 14px; border: 1px solid #d5d2ca; border-radius: 999px; background: #ffffff; font-family: inherit; font-size: 13px; color: #4a463d; cursor: pointer;" style-hover="border-color: oklch(0.52 0.13 262); color: oklch(0.45 0.13 262);">{{ s.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </sc-if>
+
+        <sc-for list="{{ messagesView }}" as="m" hint-placeholder-count="2">
+          <div style="display: flex; gap: 12px;">
+            <div style="{{ m.avatarStyle }}">{{ m.avatarText }}</div>
+            <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px;">
+              <div style="display: flex; align-items: baseline; gap: 8px;">
+                <div style="font-size: 13px; font-weight: 600;">{{ m.name }}</div>
+                <sc-if value="{{ m.showTime }}" hint-placeholder-val="{{ false }}">
+                  <div style="font-size: 11.5px; color: #a29d90;">{{ m.time }}</div>
+                </sc-if>
+              </div>
+
+              <sc-if value="{{ m.hasImages }}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; flex-wrap: wrap; gap: 8px;">
+                  <sc-for list="{{ m.images }}" as="im" hint-placeholder-count="0">
+                    <div style="{{ im.style }}"></div>
+                  </sc-for>
+                </div>
+              </sc-if>
+
+              <sc-for list="{{ m.segments }}" as="seg" hint-placeholder-count="1">
+                <sc-if value="{{ seg.isText }}" hint-placeholder-val="{{ true }}">
+                  <div style="font-size: 14.5px; line-height: 1.7; white-space: pre-wrap; word-break: break-word;">{{ seg.content }}</div>
+                </sc-if>
+                <sc-if value="{{ seg.isCode }}" hint-placeholder-val="{{ false }}">
+                  <div style="border-radius: 10px; overflow: hidden; border: 1px solid #34332f;">
+                    <div style="display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #2b2a27; color: #b5b1a4;">
+                      <div style="font-family: 'IBM Plex Mono', monospace; font-size: 11.5px;">{{ seg.lang }}</div>
+                      <button onClick="{{ seg.copy }}" style="border: none; background: transparent; color: #b5b1a4; font-family: inherit; font-size: 12px; cursor: pointer; padding: 2px 6px; border-radius: 4px;" style-hover="color: #ffffff; background: #3d3c38;">{{ seg.copyLabel }}</button>
+                    </div>
+                    <pre style="margin: 0; padding: 14px 16px; background: #1f1e1b; color: #d6d3c8; font-family: 'IBM Plex Mono', monospace; font-size: 13px; line-height: 1.6; overflow-x: auto;">{{ seg.highlighted }}</pre>
+                  </div>
+                </sc-if>
+              </sc-for>
+            </div>
+          </div>
+        </sc-for>
+
+        <sc-if value="{{ loading }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; gap: 12px;">
+            <div style="width: 30px; height: 30px; border-radius: 8px; background: oklch(0.52 0.13 262); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; flex-shrink: 0;">A</div>
+            <div style="display: flex; gap: 5px; align-items: center; padding-top: 10px;">
+              <div style="width: 7px; height: 7px; border-radius: 50%; background: #8b877c; animation: dotPulse 1.2s infinite 0s;"></div>
+              <div style="width: 7px; height: 7px; border-radius: 50%; background: #8b877c; animation: dotPulse 1.2s infinite 0.2s;"></div>
+              <div style="width: 7px; height: 7px; border-radius: 50%; background: #8b877c; animation: dotPulse 1.2s infinite 0.4s;"></div>
+            </div>
+          </div>
+        </sc-if>
+
+      </div>
+    </div>
+
+    <!-- Composer -->
+    <div style="border-top: 1px solid #e3e0d8; background: #fbfaf8; padding: 12px 20px 16px;">
+      <div style="max-width: 780px; margin: 0 auto;">
+
+        <sc-if value="{{ hasAttachments }}" hint-placeholder-val="{{ false }}">
+          <div style="display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px;">
+            <sc-for list="{{ attachmentChips }}" as="a" hint-placeholder-count="1">
+              <div style="display: flex; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: #eceae3; border: 1px solid #d5d2ca; border-radius: 999px; font-size: 12px; color: #4a463d;">
+                <span>{{ a.name }}</span>
+                <button onClick="{{ a.remove }}" style="border: none; background: transparent; color: #a29d90; cursor: pointer; font-size: 13px; padding: 0;" style-hover="color: #c0392b;">×</button>
+              </div>
+            </sc-for>
+          </div>
+        </sc-if>
+
+        <div style="display: flex; align-items: flex-end; gap: 8px; border: 1px solid #d5d2ca; border-radius: 14px; background: #ffffff; padding: 8px;">
+          <input type="file" ref="{{ fileRef }}" onChange="{{ onFilePicked }}" accept="image/*,.txt,.md,.csv,.json,.js,.py,.html,.css" multiple="{{ true }}" style="display: none;">
+          <button onClick="{{ pickFile }}" title="附加檔案或圖片" style="width: 36px; height: 36px; flex-shrink: 0; border: none; border-radius: 9px; background: #f1efe9; color: #6d685c; font-size: 18px; cursor: pointer; line-height: 1;" style-hover="background: #e5e2d9;">+</button>
+
+          <textarea value="{{ draft }}" onChange="{{ onDraftChange }}" onKeyDown="{{ onKeyDown }}" placeholder="輸入訊息… (Enter 送出,Shift+Enter 換行)" rows="{{ 1 }}" style="flex: 1; border: none; resize: none; background: transparent; font-family: inherit; font-size: 14.5px; line-height: 1.6; color: #201f1c; min-height: 24px; max-height: 160px; padding: 7px 4px;"></textarea>
+
+          <button onClick="{{ toggleVoice }}" style="{{ micStyle }}" style-hover="background: #e5e2d9;">{{ micLabel }}</button>
+          <button onClick="{{ send }}" style="{{ sendStyle }}">送出</button>
+        </div>
+
+        <div style="text-align: center; font-size: 11.5px; color: #a29d90; margin-top: 8px;">{{ footerHint }}</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props="{
+  &quot;showTimestamps&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;介面 Interface&quot; },
+  &quot;enterToSend&quot;: { &quot;editor&quot;: &quot;boolean&quot;, &quot;default&quot;: true, &quot;tsType&quot;: &quot;boolean&quot;, &quot;section&quot;: &quot;介面 Interface&quot; },
+  &quot;replyMaxTokens&quot;: { &quot;editor&quot;: &quot;int&quot;, &quot;default&quot;: 2000, &quot;min&quot;: 256, &quot;max&quot;: 8000, &quot;step&quot;: 256, &quot;tsType&quot;: &quot;number&quot;, &quot;section&quot;: &quot;模型 Model&quot; }
+}">
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    let convos = [];
+    try { convos = JSON.parse(localStorage.getItem('llm-workbench-v1') || '[]'); } catch (e) { convos = []; }
+    if (!convos.length) convos = [this.makeConvo()];
+    this.state = {
+      convos: convos,
+      currentId: convos[0].id,
+      draft: '',
+      showSystem: false,
+      attachments: [],
+      loading: false,
+      recording: false,
+      copiedKey: null
+    };
+    this.rec = null;
+    this.scrollEl = null;
+  }
+
+  makeConvo() {
+    return { id: 'c' + Date.now() + Math.random().toString(36).slice(2, 6), title: '新對話', model: 'claude-haiku-4-5', system: '', messages: [] };
+  }
+
+  persist() {
+    try { localStorage.setItem('llm-workbench-v1', JSON.stringify(this.state.convos)); } catch (e) {}
+  }
+
+  current() {
+    return this.state.convos.find(c => c.id === this.state.currentId) || this.state.convos[0];
+  }
+
+  updateCurrent(fn) {
+    this.setState(s => ({
+      convos: s.convos.map(c => c.id === s.currentId ? fn({ ...c }) : c)
+    }), () => this.persist());
+  }
+
+  componentDidUpdate() {
+    if (this.scrollEl && this._shouldScroll) {
+      this._shouldScroll = false;
+      this.scrollEl.scrollTop = this.scrollEl.scrollHeight;
+    }
+  }
+
+  parseSegments(text, msgKey) {
+    const segs = [];
+    const re = /```(\w*)\n?([\s\S]*?)```/g;
+    let last = 0, match, i = 0;
+    while ((match = re.exec(text)) !== null) {
+      if (match.index > last) segs.push(this.textSeg(text.slice(last, match.index).trim()));
+      const key = msgKey + '-code-' + i;
+      segs.push(this.codeSeg(match[1] || 'code', match[2].replace(/\n$/, ''), key));
+      last = re.lastIndex; i++;
+    }
+    if (last < text.length) segs.push(this.textSeg(text.slice(last).trim()));
+    return segs.filter(s => s.isCode || s.content);
+  }
+
+  textSeg(content) { return { isText: true, isCode: false, content: content }; }
+
+  codeSeg(lang, code, key) {
+    const copied = this.state.copiedKey === key;
+    return {
+      isText: false, isCode: true, lang: lang, content: code,
+      highlighted: this.highlight(code),
+      copyLabel: copied ? '已複製 ✓' : '複製',
+      copy: () => {
+        try { navigator.clipboard.writeText(code); } catch (e) {}
+        this.setState({ copiedKey: key });
+        setTimeout(() => this.setState(s => s.copiedKey === key ? { copiedKey: null } : null), 1600);
+      }
+    };
+  }
+
+  highlight(code) {
+    const re = /(\/\/[^\n]*|#[^\n]*)|("(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'|`(?:[^`\\]|\\.)*`)|\b(const|let|var|function|return|if|elif|else|for|while|class|import|from|export|def|async|await|new|try|catch|except|print|in|of|not|and|or|lambda|true|false|null|None|True|False|undefined)\b|(\b\d+(?:\.\d+)?\b)/g;
+    const out = [];
+    let last = 0, m, k = 0;
+    while ((m = re.exec(code)) !== null) {
+      if (m.index > last) out.push(code.slice(last, m.index));
+      const t = m[0];
+      let color = '#d6d3c8', fontStyle = 'normal';
+      if (m[1]) { color = '#7d7a6e'; fontStyle = 'italic'; }
+      else if (m[2]) { color = '#a8c08a'; }
+      else if (m[3]) { color = '#88aede'; }
+      else if (m[4]) { color = '#d0a06a'; }
+      out.push(React.createElement('span', { key: k++, style: { color: color, fontStyle: fontStyle } }, t));
+      last = re.lastIndex;
+    }
+    if (last < code.length) out.push(code.slice(last));
+    return React.createElement(React.Fragment, null, out);
+  }
+
+  async send() {
+    const convo = this.current();
+    const text = this.state.draft.trim();
+    const atts = this.state.attachments;
+    if ((!text && !atts.length) || this.state.loading) return;
+
+    let fullText = text;
+    const textFiles = atts.filter(a => !a.isImage);
+    if (textFiles.length) {
+      fullText += '\n\n' + textFiles.map(f => '附件 ' + f.name + ':\n```\n' + f.content + '\n```').join('\n\n');
+    }
+    const images = atts.filter(a => a.isImage).map(a => a.dataUrl);
+
+    const userMsg = { role: 'user', text: fullText.trim() || '(附件)', images: images, time: this.now() };
+    this._shouldScroll = true;
+    this.updateCurrent(c => {
+      c.messages = [...c.messages, userMsg];
+      if (c.title === '新對話' && text) c.title = text.slice(0, 26);
+      return c;
+    });
+    this.setState({ draft: '', attachments: [], loading: true });
+
+    try {
+      const msgs = [...convo.messages, userMsg].map(m => {
+        if (m.images && m.images.length) {
+          return {
+            role: m.role,
+            content: [
+              ...m.images.map(u => ({
+                type: 'image',
+                source: { type: 'base64', media_type: (u.match(/^data:(.*?);/) || [])[1] || 'image/png', data: u.split(',')[1] }
+              })),
+              { type: 'text', text: m.text || ' ' }
+            ]
+          };
+        }
+        return { role: m.role, content: m.text };
+      });
+      const body = { messages: msgs, model: convo.model, max_tokens: this.props.replyMaxTokens ?? 2000 };
+      if (convo.system && convo.system.trim()) body.system = convo.system.trim();
+      const reply = await window.claude.complete(body);
+      this._shouldScroll = true;
+      this.updateCurrent(c => { c.messages = [...c.messages, { role: 'assistant', text: reply, time: this.now() }]; return c; });
+    } catch (e) {
+      this._shouldScroll = true;
+      this.updateCurrent(c => { c.messages = [...c.messages, { role: 'assistant', text: '⚠ 呼叫模型時發生錯誤:' + (e && e.message ? e.message : e) + '\n請稍後再試。', time: this.now() }]; return c; });
+    }
+    this.setState({ loading: false });
+  }
+
+  now() {
+    const d = new Date();
+    return d.getHours().toString().padStart(2, '0') + ':' + d.getMinutes().toString().padStart(2, '0');
+  }
+
+  toggleVoice() {
+    if (this.rec) { try { this.rec.stop(); } catch (e) {} return; }
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { alert('此瀏覽器不支援語音輸入(建議使用 Chrome)'); return; }
+    const r = new SR();
+    r.lang = 'zh-TW';
+    r.interimResults = false;
+    r.onresult = (e) => {
+      const t = Array.from(e.results).map(res => res[0].transcript).join('');
+      if (t) this.setState(s => ({ draft: (s.draft + ' ' + t).trim() }));
+    };
+    r.onend = () => { this.rec = null; this.setState({ recording: false }); };
+    r.onerror = () => { this.rec = null; this.setState({ recording: false }); };
+    try { r.start(); this.rec = r; this.setState({ recording: true }); } catch (e) {}
+  }
+
+  exportConvo() {
+    const c = this.current();
+    if (!c.messages.length) return;
+    let md = '# ' + c.title + '\n\n模型 Model: ' + c.model + '\n';
+    if (c.system) md += '系統提示 System: ' + c.system + '\n';
+    md += '\n---\n\n';
+    c.messages.forEach(m => {
+      md += '**' + (m.role === 'user' ? 'You' : 'Assistant') + (m.time ? ' (' + m.time + ')' : '') + ':**\n\n' + m.text + '\n\n---\n\n';
+    });
+    const blob = new Blob([md], { type: 'text/markdown' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = c.title.replace(/[\\/:*?"<>|]/g, '_') + '.md';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  }
+
+  onFilePicked(e) {
+    const files = Array.from(e.target.files || []);
+    files.forEach(f => {
+      const isImage = f.type.startsWith('image/');
+      const reader = new FileReader();
+      reader.onload = () => {
+        this.setState(s => ({
+          attachments: [...s.attachments, isImage
+            ? { name: f.name, isImage: true, dataUrl: reader.result }
+            : { name: f.name, isImage: false, content: String(reader.result).slice(0, 20000) }]
+        }));
+      };
+      if (isImage) reader.readAsDataURL(f); else reader.readAsText(f);
+    });
+    e.target.value = '';
+  }
+
+  renderVals() {
+    const s = this.state;
+    const convo = this.current();
+    const showTimestamps = this.props.showTimestamps ?? true;
+    const enterToSend = this.props.enterToSend ?? true;
+    const accent = 'oklch(0.52 0.13 262)';
+
+    const convoList = s.convos.map(c => ({
+      title: c.title,
+      style: {
+        display: 'flex', alignItems: 'center', gap: '4px', padding: '8px 10px',
+        borderRadius: '8px', cursor: 'pointer',
+        background: c.id === s.currentId ? '#dedbd2' : 'transparent',
+        fontWeight: c.id === s.currentId ? 500 : 400
+      },
+      select: () => this.setState({ currentId: c.id, showSystem: false }),
+      remove: (e) => {
+        e.stopPropagation();
+        this.setState(st => {
+          let convos = st.convos.filter(x => x.id !== c.id);
+          if (!convos.length) convos = [this.makeConvo()];
+          const currentId = st.currentId === c.id ? convos[0].id : st.currentId;
+          return { convos: convos, currentId: currentId };
+        }, () => this.persist());
+      }
+    }));
+
+    const messagesView = convo.messages.map((m, i) => {
+      const isUser = m.role === 'user';
+      return {
+        name: isUser ? 'You' : 'Assistant',
+        avatarText: isUser ? 'U' : 'A',
+        avatarStyle: {
+          width: '30px', height: '30px', borderRadius: '8px', flexShrink: 0,
+          display: 'flex', alignItems: 'center', justifyContent: 'center',
+          fontSize: '13px', fontWeight: 600,
+          background: isUser ? '#dedbd2' : accent,
+          color: isUser ? '#4a463d' : '#ffffff'
+        },
+        time: m.time || '',
+        showTime: showTimestamps && !!m.time,
+        hasImages: !!(m.images && m.images.length),
+        images: (m.images || []).map(u => ({
+          style: {
+            width: '220px', height: '150px', borderRadius: '10px',
+            border: '1px solid #e3e0d8',
+            backgroundImage: 'url(' + u + ')', backgroundSize: 'cover', backgroundPosition: 'center'
+          }
+        })),
+        segments: this.parseSegments(m.text || '', 'm' + i)
+      };
+    });
+
+    const suggestions = [
+      '用 Python 寫一個簡單的網頁爬蟲',
+      '解釋 Transformer 的注意力機制',
+      '幫我把一段中文翻成道地的英文'
+    ].map(label => ({ label: label, use: () => this.setState({ draft: label }) }));
+
+    const attachmentChips = s.attachments.map((a, i) => ({
+      name: (a.isImage ? '🖼 ' : '📄 ') + a.name,
+      remove: () => this.setState(st => ({ attachments: st.attachments.filter((_, j) => j !== i) }))
+    }));
+
+    const canSend = !s.loading && (s.draft.trim().length > 0 || s.attachments.length > 0);
+
+    return {
+      convoList: convoList,
+      messagesView: messagesView,
+      suggestions: suggestions,
+      attachmentChips: attachmentChips,
+      hasAttachments: s.attachments.length > 0,
+      noMessages: convo.messages.length === 0 && !s.loading,
+      loading: s.loading,
+      currentTitle: convo.title,
+      currentModel: convo.model,
+      systemPrompt: convo.system,
+      showSystem: s.showSystem,
+      draft: s.draft,
+      micLabel: s.recording ? '● 錄音中' : '語音',
+      micStyle: {
+        height: '36px', padding: '0 12px', flexShrink: 0, border: 'none', borderRadius: '9px',
+        background: s.recording ? '#f6dcd7' : '#f1efe9',
+        color: s.recording ? '#c0392b' : '#6d685c',
+        fontFamily: 'inherit', fontSize: '13px', cursor: 'pointer', fontWeight: s.recording ? 600 : 400
+      },
+      sendStyle: {
+        height: '36px', padding: '0 16px', flexShrink: 0, border: 'none', borderRadius: '9px',
+        background: canSend ? accent : '#d5d2ca',
+        color: '#ffffff', fontFamily: 'inherit', fontSize: '13.5px', fontWeight: 600,
+        cursor: canSend ? 'pointer' : 'default', transition: 'background 0.15s'
+      },
+      systemBtnStyle: {
+        padding: '7px 12px', borderRadius: '8px', fontFamily: 'inherit', fontSize: '13px', cursor: 'pointer',
+        border: '1px solid ' + (s.showSystem || (convo.system && convo.system.trim()) ? accent : '#d5d2ca'),
+        background: s.showSystem ? '#eef0f8' : '#ffffff',
+        color: (convo.system && convo.system.trim()) ? 'oklch(0.45 0.13 262)' : '#201f1c'
+      },
+      footerHint: enterToSend ? 'Enter 送出 · Shift+Enter 換行 · 回覆由 ' + (convo.model === 'claude-haiku-4-5' ? 'Haiku 4.5' : 'Sonnet 4.5') + ' 產生' : '按「送出」傳送訊息',
+      scrollRef: (el) => { this.scrollEl = el; },
+      fileRef: (el) => { this.fileEl = el; },
+      pickFile: () => { if (this.fileEl) this.fileEl.click(); },
+      onFilePicked: (e) => this.onFilePicked(e),
+      newConvo: () => {
+        const empty = this.state.convos.find(c => !c.messages.length);
+        if (empty) { this.setState({ currentId: empty.id }); return; }
+        const c = this.makeConvo();
+        this.setState(st => ({ convos: [c, ...st.convos], currentId: c.id }), () => this.persist());
+      },
+      toggleSystem: () => this.setState(st => ({ showSystem: !st.showSystem })),
+      exportConvo: () => this.exportConvo(),
+      toggleVoice: () => this.toggleVoice(),
+      send: () => this.send(),
+      onDraftChange: (e) => this.setState({ draft: e.target.value }),
+      onSystemChange: (e) => this.updateCurrent(c => { c.system = e.target.value; return c; }),
+      onModelChange: (e) => this.updateCurrent(c => { c.model = e.target.value; return c; }),
+      onKeyDown: (e) => {
+        if (enterToSend && e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+          e.preventDefault();
+          this.send();
+        }
+      }
+    };
+  }
+}
+</script>
+</body>
+</html>
